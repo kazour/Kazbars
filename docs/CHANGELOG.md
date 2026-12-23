@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Buffs no longer come back after logging out to character select.** A buff that was running when you logged out could reappear on your grids, and in the Console, with a full timer after you logged the same character back in, though you no longer had it. `/reloadui` cleared it. Needs a Build & Install to take effect.
+
 ## [3.2.1] — 2026-11-10
 
 ### Fixed

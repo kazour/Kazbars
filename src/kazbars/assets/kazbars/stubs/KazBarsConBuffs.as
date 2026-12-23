@@ -60,7 +60,7 @@ class KazBarsConBuffs implements KazBarsConTab {
         var k:String;
         for (k in bl) {
             var b:Object = bl[k];
-            if (b != null) put(l, e, b);
+            if (b != null && !b.kbOff) put(l, e, b);
         }
     }
 

@@ -10,7 +10,8 @@
 // a is the entry array, never replaced (views hold it). An entry is made by entry() (an end, a caster) and
 // keeps every caster's copy (KazBarsCopies: its header has the rules). seed() reads the records already on the
 // character as found ones: on the first watch, on a filter that grew (ids already held are kept exact), and fresh
-// (a emptied first) when World rebinds the character after SlotAlive. Every engine call sits in a try.
+// (a emptied first) when World rebinds the character after SlotAlive. A record left over from before a logout
+// (kbOff, World.markLeftovers) is never read. Every engine call sits in a try.
 class KazBarsEffects {
     public var id:Number;         // the character's instance id
     public var ch:Object;         // its Character
@@ -139,7 +140,7 @@ class KazBarsEffects {
         if (!flt[bid] && tp.length == 0) return;
         var b:Object = null;
         try { b = ch.m_BuffList[bid]; } catch (e) {}
-        if (b == null) return;
+        if (b == null || b.kbOff) return;
         var i:Number;
         for (i = 0; i < tp.length; i++) {
             try { tp[i].f.call(tp[i].c, this, b); } catch (x) {}
@@ -166,7 +167,7 @@ class KazBarsEffects {
             var bl:Object = ch.m_BuffList;
             for (k in bl) {
                 b = bl[k];
-                if (b != null && flt[Number(b.m_BuffId)] && ix[Number(b.m_BuffId)] == null) put(b, true);
+                if (b != null && !b.kbOff && flt[Number(b.m_BuffId)] && ix[Number(b.m_BuffId)] == null) put(b, true);
             }
         } catch (e) {}
         bump();
