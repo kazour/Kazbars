@@ -147,6 +147,7 @@ class KazBarsWorld {
     public function stop():Void {
         var i:Number;
         var k:String;
+        markLeftovers();
         try { ch.SignalOffensiveTargetChanged.Disconnect(onTgt, this); } catch (e) {}
         tm.stop();
         for (k in chars) unaim(chars[k]);
@@ -158,6 +159,21 @@ class KazBarsWorld {
         fx = {};
         rec.length = 0;
         ch = null;
+    }
+
+    // Logout deactivates the module, but the game keeps your Character, its m_BuffList and the records in it into the
+    // next login (measured in game 2026-12-23). A buff running then gets no removal signal, so its record stays, with
+    // the m_RemainingTime it arrived with, and reading it again shows a full timer for an effect you no longer have.
+    // What is on the list as the module stops is marked (kbOff) and not read again: the buffs that did carry over
+    // arrived as new records.
+    private function markLeftovers():Void {
+        try {
+            var bl:Object = ch.m_BuffList;
+            var k:String;
+            for (k in bl) {
+                if (bl[k] != null) bl[k].kbOff = true;
+            }
+        } catch (e) {}
     }
 
     public function readCls():Void {
