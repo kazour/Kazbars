@@ -196,3 +196,29 @@ def test_records_left_on_the_character_at_logout_are_not_read_again():
     for cls, fn in (("KazBarsEffects", "onAdd"), ("KazBarsEffects", "seed"),
                     ("KazBarsConBuffs", "found")):
         assert "b.kbOff" in _fn_body(_stub(cls), fn), (cls, fn)
+
+
+def test_overhead_views_move_once_a_rendered_frame_not_on_the_clock():
+    """The shared clock ticks at 60 Hz, under the client's frame rate: KazBarsOverhead moves its shown views from an
+    interval, and its clock task places one only when the stack changed, so nothing moves them twice."""
+    oh = _stub("KazBarsOverhead")
+    place = _fn_body(oh, "place")
+    assert "if (fresh) v.to(x, y);" in place
+    assert place.count("v.to(") == 1
+    follow = _fn_body(oh, "follow")
+    assert "ros.point(r.ch, S, r.pt, false)" in follow and "v.to(" in follow
+    assert "placeSamples();" in follow
+    assert "placeSamples" not in _fn_body(oh, "frame")
+    # positions alone: what a view shows, its timers and the camera distance stay on the clock
+    for work in ("sync(", "pk.pick(", ".show(", ".tick(", "GetStat", "GetCameraDistance"):
+        assert work not in follow, work
+
+
+def test_the_overhead_interval_never_outlives_its_views():
+    """An interval is no child of the module's clip: it is cleared with nothing on screen, on cleanup, and by itself
+    once the clip is gone."""
+    oh = _stub("KazBarsOverhead")
+    assert "setFollow(shown);" in _fn_body(oh, "frame")
+    assert "setFollow(false);" in _fn_body(oh, "cleanup")
+    assert re.search(r"if \(!\(clip\._x == 0\)\) \{\s*setFollow\(false\);\s*return;", _fn_body(oh, "follow"))
+    assert "clearInterval(iv);" in _fn_body(oh, "setFollow")
