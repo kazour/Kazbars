@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Raid members no longer turn hostile on overhead grids.** In a raid, players outside your group could be marked hostile by a buff or debuff and then pass that mark to others, so your hostile grids appeared over them until you zoned. Buffs and debuffs no longer mark any player. In PvP, an enemy player now gets hostile grids once you've damaged them. Needs a Build & Install to take effect.
+
 ## [3.2.1] — 2026-11-10
 
 ### Fixed
