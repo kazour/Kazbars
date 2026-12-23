@@ -14,12 +14,16 @@
 // W and H follow what it shows, so a view's content is picked before its place is computed. A view hides out of
 // view, dead, past maxDistance m, wholly off the stage or on an unreadable point; past every one of its grids'
 // maxDistance the point is not read at all.
-// One clock task every frame while any character is held (or in preview): positions every frame, in twips; content
-// at most every 6th frame, when the Effects' ver moved or the view shows again; timers every 3rd.
+// One clock task every frame while any character is held (or in preview): what shows, and in it content at most every
+// 6th frame, when the Effects' ver moved or the view shows again; timers every 3rd. The client draws more often than
+// the clock's 60 Hz, so positions have their own driver: while a view is up, an interval moves the views once per drawn
+// frame (follow), in twips, and the task places a view only when its stack changed. An interval outlives its clip, so
+// it is cleared with nothing up, on cleanup, and by itself once the clip is gone.
 // Per class as the screen grids (KazBarsGridPick.sel); a class change gives every view back to its cfg's pool (_p),
 // and with no overhead grid for the class KazBarsRelations idles (need).
 class KazBarsOverhead implements KazBarsModule {
     public static var STACK:Number = 4;   // px between stacked views
+    private static var FOLLOW_MS:Number = 4;   // under a drawn frame at the client's frame caps: it runs once a frame
     public var ros:KazBarsRelations;
     public var S:Object;          // the stage (KazBarsPanel.stage()), read once a frame
     public var W:Number;          // its size
@@ -39,6 +43,7 @@ class KazBarsOverhead implements KazBarsModule {
     private var cls:Number;
     private var clip:MovieClip;
     private var kF:Object;
+    private var iv:Number;        // follow()'s interval, -1 none
 
     public function KazBarsOverhead(r:MovieClip) {
         root = r;
@@ -48,6 +53,7 @@ class KazBarsOverhead implements KazBarsModule {
         sp = {x: 0, y: 0, d: 0};
         cls = 0;
         pv = false;
+        iv = -1;
     }
 
     public function configure(data:Object, world:KazBarsWorld, clock:KazBarsClock):Void {
@@ -112,13 +118,69 @@ class KazBarsOverhead implements KazBarsModule {
         pk.me = w.myId;
         var i:Number;
         var r:Object;
+        var shown:Boolean = pv;
         for (i = 0; i < ros.recs.length; i++) {
             r = ros.recs[i];
             sync(r);
-            place(r, now, f % 3 == 0, f % 6 == 0);
+            if (place(r, now, f % 3 == 0, f % 6 == 0)) shown = true;
+        }
+        setFollow(shown);
+        if (!pv && ros.recs.length == 0) clk.off(kF);
+    }
+
+    // Once a drawn frame: the shown views to their characters' points, on the task's stage, camera distances and
+    // choice of what shows.
+    private function follow():Void {
+        if (!(clip._x == 0)) {
+            setFollow(false);
+            return;
+        }
+        var i:Number;
+        var j:Number;
+        var r:Object;
+        var p:Object;
+        var v:KazBarsGridView;
+        var y:Number;
+        var top:Number;
+        var up:Boolean;
+        for (i = 0; i < ros.recs.length; i++) {
+            r = ros.recs[i];
+            p = null;
+            top = 0;
+            up = false;
+            for (j = 0; j < r.vs.length; j++) {
+                v = r.vs[j];
+                if (v == null || !v.shown || !(v.n > 0)) continue;
+                if (p == null) p = ros.point(r.ch, S, r.pt, false);
+                if (p == null) break;
+                y = bottom(v, up, top, p.y, r.cd) - v.H;
+                v.to(p.x - ros.side(r.cd, H) - v.W / 2, y);
+                top = y;
+                up = true;
+            }
         }
         if (pv) placeSamples();
-        else if (ros.recs.length == 0) clk.off(kF);
+    }
+
+    private function setFollow(b:Boolean):Void {
+        if (b == (iv >= 0)) return;
+        if (b) {
+            iv = setInterval(follower(), FOLLOW_MS);
+        } else {
+            clearInterval(iv);
+            iv = -1;
+        }
+    }
+
+    // A function of its own so that only its own locals are closure-captured.
+    private function follower():Function {
+        var self:KazBarsOverhead = this;
+        return function():Void { self.follow(); };
+    }
+
+    // Where a view's bottom edge goes: over the view below it, or over the character's point.
+    private function bottom(v:KazBarsGridView, up:Boolean, top:Number, py:Number, cd:Number):Number {
+        return up ? top - STACK : py - ros.lift(v.cfg.plateOffset, cd, H);
     }
 
     private function readStage():Void {
@@ -155,11 +217,12 @@ class KazBarsOverhead implements KazBarsModule {
         } else if (r.n == 0) unwatch(r);
     }
 
-    // The point is read every frame (a plate that lags a frame jitters) while the character is within some view's
-    // range; the camera distance, which only scales the lift, on the slow cadence. top is the stack so far: the top
-    // edge of the last view placed with something in it (up once there is one).
-    private function place(r:Object, now:Number, anim:Boolean, slow:Boolean):Void {
-        if (!(r.n > 0)) return;
+    // The point is read every task run while the character is within some view's range, to know what is on the stage;
+    // the camera distance, which only scales the lift, on the slow cadence. top is the stack so far: the top edge of
+    // the last view with something in it (up once there is one). A view that appears, changes or leaves changes the
+    // stack from there up: those are placed now (fresh), before follow() next runs. True with a view on screen.
+    private function place(r:Object, now:Number, anim:Boolean, slow:Boolean):Boolean {
+        if (!(r.n > 0)) return false;
         var p:Object = (r.vis && !r.dead && r.d <= r.mx) ? ros.point(r.ch, S, r.pt, slow || r.cd == 0) : null;
         if (p != null) r.cd = p.d;
         var redo:Boolean = slow && r.e != null && r.e.ver != r.ev;
@@ -171,6 +234,7 @@ class KazBarsOverhead implements KazBarsModule {
         var top:Number = 0;
         var up:Boolean = false;   // top holds a view
         var ok:Boolean;
+        var fresh:Boolean = false;
         for (i = 0; i < r.vs.length; i++) {
             v = r.vs[i];
             if (v == null) continue;
@@ -183,19 +247,21 @@ class KazBarsOverhead implements KazBarsModule {
                     pk.pick((r.e != null) ? r.e.a : null, v.cfg, out);
                     v.show(out);
                     v.mc._visible = v.n > 0;
+                    fresh = true;
                 }
                 x = p.x - ros.side(r.cd, H) - v.W / 2;
-                y = (up ? top - STACK : p.y - ros.lift(v.cfg.plateOffset, r.cd, H)) - v.H;
+                y = bottom(v, up, top, p.y, r.cd) - v.H;
                 ok = x + v.W > S.x && x < S.x + W && y + v.H > S.y && y < S.y + H;
             }
             if (!ok) {
                 if (v.shown) {
                     v.shown = false;
                     v.mc._visible = false;
+                    fresh = true;
                 }
                 if (redo) v.stale = true;
             } else {
-                v.to(x, y);
+                if (fresh) v.to(x, y);
                 if (v.n > 0) {
                     top = y;
                     up = true;
@@ -203,6 +269,7 @@ class KazBarsOverhead implements KazBarsModule {
                 if (anim) v.tick(now);
             }
         }
+        return up;
     }
 
     private function take(i:Number):KazBarsGridView {
@@ -249,6 +316,8 @@ class KazBarsOverhead implements KazBarsModule {
             smp[i].shown = smp[i].cfg.vis;
             smp[i].mc._visible = smp[i].shown;
         }
+        readStage();
+        placeSamples();
         clk.go(kF);
     }
 
@@ -289,6 +358,7 @@ class KazBarsOverhead implements KazBarsModule {
         previewOff();
         ros.stop();
         clk.off(kF);
+        setFollow(false);
         if (clip != null) clip.removeMovieClip();   // none before the first create()
         clip = null;
         var g:Array = d.CFG.grids;
