@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "content_version": 46,
+  "content_version": 47,
   "min_app_version": "3.2.0",
-  "notes": "Stock profile: CC grid, grid order",
+  "notes": "Catalog: Dread Shadow; five buffs added to the We Survive grid",
   "files": {
     "Database.json": {
       "url": "https://raw.githubusercontent.com/kazour/Kazbars/main/src/kazbars/assets/kazbars/Database.json",
-      "sha256": "00e9086a8428d391c9254f07ea3ca775022a629767d7810658cae562a8354361"
+      "sha256": "3b9c60a7538238efd158550a8ea508c55d505e75d707264af04c02418bfa88a8"
     },
     "Default.yml": {
       "url": "https://raw.githubusercontent.com/kazour/Kazbars/main/src/kazbars/assets/kazbars/Default.yml",
-      "sha256": "bd084508ffbd7651bfc3c31bd196cb738b27eacd80b677de0375d5ab97d1a1e5"
+      "sha256": "4292c187d7e85f64fbc729cb37fe4ca0f803c09d3ccf617eb3f493dbdb3b32bd"
     }
   }
 }

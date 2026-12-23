@@ -28,6 +28,10 @@ new file in `docs/README.md`. Look an ID up across all of them with
 
 ---
 
+## 2026-12-23
+- **Added:** `Dread Shadow` — `791546`, Dark Templar buff. Also in the stock profile's `We_Survive` grid.
+- Stock profile: `We_Survive` grid also lists `At Death's Door` (`4230433`), `Hex Marked Soul` (`4204200`), `Stone Hide` (`1126207`) and `Unstoppable` (`3539351`).
+
 ## 2026-11-08
 - **Added:** `Frenzy` — `3675524`, Necromancer buff.
 - **Added:** `Healing Radiance` — `5075612`, #Onslaught buff (the Onslaught mobs' heal).
@@ -397,5 +401,5 @@ unchanged, so no grid or profile whitelist is affected (`Default.json` untouched
 ---
 
 *Entries are reconstructed from `git log` on `Database.json` (this repo) and the predecessor
-`KzBuilder-public` repo; spell IDs reflect the current database, which holds **438 buffs**.
+`KzBuilder-public` repo; spell IDs reflect the current database, which holds **439 buffs**.
 Going forward, log changes here as they happen.*

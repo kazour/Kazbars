@@ -4177,6 +4177,14 @@
       ],
       "category": "Necromancer",
       "type": "buff"
+    },
+    {
+      "name": "Dread Shadow",
+      "ids": [
+        791546
+      ],
+      "category": "Dark Templar",
+      "type": "buff"
     }
   ]
 }
