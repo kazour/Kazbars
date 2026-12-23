@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Overhead grids follow heads more smoothly.** Their icons now move every frame your game draws instead of 60 times a second, so above 60 fps they no longer judder behind a turning camera or a running character. Only the movement changed: what a grid shows and its timers update as before. It takes a little more work while icons are on screen. Needs a Build & Install to take effect.
+
 ## [3.2.1] — 2026-11-10
 
 ### Fixed
