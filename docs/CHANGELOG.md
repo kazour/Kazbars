@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Overhead grids follow heads more smoothly.** Their icons now move every frame your game draws instead of 60 times a second, so above 60 fps they no longer judder behind a turning camera or a running character. Only the movement changed: what a grid shows and its timers update as before. It takes a little more work while icons are on screen. Needs a Build & Install to take effect.
+
 ### Fixed
 
 - **Raid members no longer turn hostile on overhead grids.** In a raid, players outside your group could be marked hostile by a buff or debuff and then pass that mark to others, so your hostile grids appeared over them until you zoned. Buffs and debuffs no longer mark any player. In PvP, an enemy player now gets hostile grids once you've damaged them. Needs a Build & Install to take effect.
