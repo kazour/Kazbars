@@ -9,9 +9,11 @@
 // dropped unless alive, near (100 m) and of a known relation: a corpse never keeps its place.
 // The evidence: you and a group member are friendly; a player is friendly unless proven hostile (an
 // id at or above PLAYER is a player's, Funcom's ID32.IsPlayer); an NPC is unknown until evidence. Your damage on a
-// character makes it hostile, your heal friendly. An effect on a held character whose relation is known puts its
-// caster on the other side when hostile, the same side when beneficial; with the caster's relation known and the
-// subject's not, the subject is marked the same way; a self-cast effect says nothing. Hostile is never overturned;
+// character makes it hostile, your heal friendly. An effect on a held character whose relation is known puts an
+// NPC caster on the other side when hostile, the same side when beneficial; with the caster's relation known and the
+// subject's not, the subject is marked the same way; a self-cast effect says nothing. No effect marks a player: a
+// friendly player's debuff on a friend reads as hostile, and one wrong mark spread through the raid's buffs. So a
+// player is hostile only by your damage. Hostile is never overturned;
 // all of it resets on a fresh SlotAlive (a new zone or character, not a resurrection). With no overhead grid built
 // for your class it stays idle: no records, no evidence, no team or damage feed, no clock (need()). A record: id, ch,
 // seen, vis (a name: in view), dead, d (m from you), cd (camera m, the view's), pt (its point, the view's, reused),
@@ -173,16 +175,16 @@ class KazBarsRelations {
         tp[n] = e;
     }
 
-    // An effect applied to a held character: the side its caster is on, from the subject's relation, or the side
-    // the subject is on, from the caster's. Hostile crosses sides, beneficial keeps them. A self-cast one says
-    // nothing beyond naming the caster.
+    // An effect applied to a held character: the side its NPC caster is on, from the subject's relation, or the side
+    // the subject is on, from the caster's. Hostile crosses sides, beneficial keeps them. A player caster takes no
+    // mark from it, and a self-cast one says nothing; either still names the caster.
     public function onBuff(e:KazBarsEffects, b:Object):Void {
         if (!live) return;
         var c:Number = Number(b.m_CasterId);
         var h:Boolean = (b.m_Hostile == true);
         var s:Number = (c == e.id) ? 0 : eff(e.id);
         var k:Number = (c == e.id) ? 0 : eff(c);
-        mark(c, (s > 0) ? (h ? 3 - s : s) : 0);
+        mark(c, (s > 0 && c < PLAYER) ? (h ? 3 - s : s) : 0);
         if (s == 0 && k > 0) mark(e.id, h ? 3 - k : k);
     }
 
