@@ -187,6 +187,17 @@ def test_loading_never_clamps_a_hud_position(cls, loads, seats):
     assert "clampPos" in _fn_body(src, seats), (cls, seats)
 
 
+def test_records_left_on_the_character_at_logout_are_not_read_again():
+    """The game keeps your Character and its buff records through a logout, so
+    World marks them as it stops and every read of the list skips the marked."""
+    stop = _fn_body(_stub("KazBarsWorld"), "stop")
+    assert stop.index("markLeftovers();") < stop.index("ch = null;")
+    assert "bl[k].kbOff = true;" in _fn_body(_stub("KazBarsWorld"), "markLeftovers")
+    for cls, fn in (("KazBarsEffects", "onAdd"), ("KazBarsEffects", "seed"),
+                    ("KazBarsConBuffs", "found")):
+        assert "b.kbOff" in _fn_body(_stub(cls), fn), (cls, fn)
+
+
 def test_overhead_views_move_once_a_rendered_frame_not_on_the_clock():
     """The shared clock ticks at 60 Hz, under the client's frame rate: KazBarsOverhead moves its shown views from an
     interval, and its clock task places one only when the stack changed, so nothing moves them twice."""
