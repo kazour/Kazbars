@@ -222,3 +222,24 @@ def test_the_overhead_interval_never_outlives_its_views():
     assert "setFollow(false);" in _fn_body(oh, "cleanup")
     assert re.search(r"if \(!\(clip\._x == 0\)\) \{\s*setFollow\(false\);\s*return;", _fn_body(oh, "follow"))
     assert "clearInterval(iv);" in _fn_body(oh, "setFollow")
+
+
+def test_no_effect_marks_a_player_or_a_players_summon():
+    """A friend's debuff on a friend once read as hostile and spread through a raid. Players and their summons (by
+    the game's marks on the creature, never a name) go by your own last action alone; a caster is looked at before
+    its first effect is judged, and a held creature until its marks have loaded."""
+    src = _stub("KazBarsRelations")
+    eff = _fn_body(src, "eff")
+    assert "if (kin(n)) return (own[n] == 2) ? 2 : 1;" in eff
+    assert eff.index("mates[n]") < eff.index("kin(n)") < eff.index("rel[n]")
+    assert "n >= PLAYER || pets[n] == true" in _fn_body(src, "kin")
+    see = _fn_body(src, "see")
+    assert "(t == 254 || t == 255 || t == 486) && " in see
+    assert f"& {0x200000}) != 0" in see
+    buff = _fn_body(src, "onBuff")
+    assert buff.index("see(c, ") < buff.index("eff(e.id)")
+    assert "!kin(c)" in buff and "own[" not in buff
+    assert "see(n, ch);" in _fn_body(src, "acquire")
+    assert "see(r.id, r.ch);" in _fn_body(src, "poll")
+    for reset in ("own = {};", "pets = {};"):
+        assert reset in _fn_body(src, "stop"), reset
