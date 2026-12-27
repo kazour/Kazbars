@@ -226,12 +226,11 @@ def test_the_overhead_interval_never_outlives_its_views():
 
 def test_no_effect_marks_a_player_or_a_players_summon():
     """A friend's debuff on a friend once read as hostile and spread through a raid. Players and their summons (by
-    the game's marks on the creature, never a name) go by your own last action alone; a caster is looked at before
-    its first effect is judged, and a held creature until its marks have loaded."""
+    the game's marks on the creature, never a name) take no mark from one; a caster is looked at before its first
+    effect is judged, and a held creature until its marks have loaded."""
     src = _stub("KazBarsRelations")
     eff = _fn_body(src, "eff")
-    assert "if (kin(n)) return (own[n] == 2) ? 2 : 1;" in eff
-    assert eff.index("mates[n]") < eff.index("kin(n)") < eff.index("rel[n]")
+    assert eff.index("mates[n] || pets[n]) return 1;") < eff.index("rel[n]")
     assert "n >= PLAYER || pets[n] == true" in _fn_body(src, "kin")
     see = _fn_body(src, "see")
     assert "(t == 254 || t == 255 || t == 486) && " in see
@@ -243,3 +242,11 @@ def test_no_effect_marks_a_player_or_a_players_summon():
     assert "see(r.id, r.ch);" in _fn_body(src, "poll")
     for reset in ("own = {};", "pets = {};"):
         assert reset in _fn_body(src, "stop"), reset
+
+
+def test_your_damage_marks_a_player_but_no_summon():
+    """A Necromancer drains their own pets and players' spirits hit each other: neither is a fight."""
+    src = _stub("KazBarsRelations")
+    eff = _fn_body(src, "eff")
+    assert eff.index("pets[n]) return 1;") < eff.index("if (n >= PLAYER) return (own[n] == 2) ? 2 : 1;")
+    assert "if (n >= PLAYER && !mates[n]) own[n] = v;" in _fn_body(src, "onDmg")

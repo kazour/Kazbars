@@ -7,15 +7,16 @@
 // one around you. At most MAX are held; a full roster evicts the dead first, then the unknown, then the farthest from
 // you (out of view counts as farthest), never you, your target or a group member. One nothing named for 30 s is
 // dropped unless alive, near (100 m) and of a known relation: a corpse never keeps its place.
-// The evidence: you and a group member are friendly. A player (an id at or above PLAYER, Funcom's ID32.IsPlayer) and a
-// player's summon (kin: a pet, idol, banner or spirit, known by the game's own marks on it, see()) are friendly unless
-// your last action on them was damage; a heal makes them friendly again. No effect marks either: a friend's debuff on a
-// friend reads as hostile, and one wrong mark spread through the raid's buffs. The game leaves a summon's owner blank,
-// so it follows the rule, not its owner. Any other NPC is unknown until evidence: your damage makes it hostile, your
-// heal friendly, and an effect on a held character whose relation is known puts its caster on the other side when
-// hostile, the same side when beneficial; with the caster's relation known and the subject's not, the subject is marked
-// the same way; a self-cast effect says nothing. An NPC's hostile is never overturned. A summon without the marks is
-// such an NPC; found out later, what effects said of it no longer counts.
+// The evidence: you, a group member and a player's summon (a pet, idol, banner or spirit, known by the game's own
+// marks on it, see()) are friendly. A player (an id at or above PLAYER, Funcom's ID32.IsPlayer) is friendly unless your
+// last action on them was damage; a heal makes them friendly again. Damage says nothing of a summon: a Necromancer
+// drains their own pets, players' spirits hit each other, and the game leaves the owner blank, so an enemy player's
+// summon reads friendly too. No effect marks a player or a summon: a friend's debuff on a friend reads as hostile, and
+// one wrong mark spread through the raid's buffs. Any other NPC is unknown until evidence: your damage makes it
+// hostile, your heal friendly, and an effect on a held character whose relation is known puts its caster on the other
+// side when hostile, the same side when beneficial; with the caster's relation known and the subject's not, the subject
+// is marked the same way; a self-cast effect says nothing. An NPC's hostile is never overturned. A summon without the
+// marks is such an NPC; found out later, what was held against it no longer counts.
 // All of it resets on a fresh SlotAlive (a new zone or character, not a resurrection). With no overhead grid built
 // for your class it stays idle: no records, no evidence, no team or damage feed, no clock (need()). A record: id, ch,
 // seen, vis (a name: in view), dead, d (m from you), cd (camera m, the view's), pt (its point, the view's, reused),
@@ -35,7 +36,7 @@ class KazBarsRelations {
     private var view:Object;      // KazBarsOverhead: wake(), release(rec)
     private var w:KazBarsWorld;
     private var rel:Object;       // id -> 1 friendly, 2 hostile: the evidence on an NPC
-    private var own:Object;       // id -> your last action on it: 1 a heal, 2 damage
+    private var own:Object;       // player id -> your last action on them: 1 a heal, 2 damage
     private var pets:Object;      // id -> true: a player's summon
     private var mates:Object;     // id -> true while in your group
     private var tp:Object;        // id -> the Effects tapped for evidence (every record, and you)
@@ -138,10 +139,10 @@ class KazBarsRelations {
         return w.d.PF.side * H / 1440 / ((cd > 2) ? cd : 2);
     }
 
-    // 1 friendly, 2 hostile, 0 unknown. You and your group beat evidence.
+    // 1 friendly, 2 hostile, 0 unknown. You, your group and players' summons beat evidence.
     public function eff(n:Number):Number {
-        if (n == w.myId || mates[n]) return 1;
-        if (kin(n)) return (own[n] == 2) ? 2 : 1;
+        if (n == w.myId || mates[n] || pets[n]) return 1;
+        if (n >= PLAYER) return (own[n] == 2) ? 2 : 1;
         return (rel[n] > 0) ? rel[n] : 0;
     }
 
@@ -217,7 +218,7 @@ class KazBarsRelations {
         if (cl || !live) return;
         var v:Number = (ft >= 2 && ft <= 9) ? 2 : ((ft == 0 || ft == 1) ? 1 : 0);
         if (v == 0) return;
-        if (!mates[n]) own[n] = v;
+        if (n >= PLAYER && !mates[n]) own[n] = v;
         mark(n, v);
     }
 
