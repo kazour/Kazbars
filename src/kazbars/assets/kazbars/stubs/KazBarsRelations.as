@@ -8,8 +8,10 @@
 // you (out of view counts as farthest), never you, your target or a group member. One nothing named for 30 s is
 // dropped unless alive, near (100 m) and of a known relation: a corpse never keeps its place.
 // The evidence: you, a group member and a player's summon (a pet, idol, banner or spirit, known by the game's own
-// marks on it, see()) are friendly. A player (an id at or above PLAYER, Funcom's ID32.IsPlayer) is friendly unless your
-// last action on them was damage; a heal makes them friendly again. Damage says nothing of a summon: a Necromancer
+// marks on it, see()) are friendly. A player (an id at or above PLAYER, Funcom's ID32.IsPlayer) is friendly too, except
+// on a PvP map (PVP): there your damage makes them hostile and your heal friendly again. Anywhere else your damage on a
+// player proves nothing: a raid's charms turn you on your raid and your raid on you. So an enemy in a duel off those
+// maps reads friendly. Damage says nothing of a summon: a Necromancer
 // drains their own pets, players' spirits hit each other, and the game leaves the owner blank, so an enemy player's
 // summon reads friendly too. No effect marks a player or a summon: a friend's debuff on a friend reads as hostile, and
 // one wrong mark spread through the raid's buffs. Any other NPC is unknown until evidence: your damage makes it
@@ -27,6 +29,16 @@
 class KazBarsRelations {
     public static var PLAYER:Number = 16777216;   // 1 << 24: the first player instance id (ID32.IsPlayer)
     public static var MAX:Number = 32;
+    // The PvP maps, by playfield id: the game's own PvP tables (RDB 1000509 and 1000512), and 1044, the other half of
+    // the Pit Master's Arena. No raid is among them.
+    private static var PVP:Object = {
+        p11040: 1, p12070: 1, p13050: 1,                    // Border Kingdoms: Cimmerian End, Aquilonian End, Border to Kush
+        p1043: 1, p1044: 1,                                 // Field of the Dead: the Pit Master's Arena
+        p5101: 1, p5102: 1,                                 // Khemi's Sparring Arena; Kheshatta's, Coils of the Serpent
+        p2014: 1, p5301: 1, p5302: 1, p5303: 1,             // the Lion's Maw, Feast Hall, Council Forum, Ritual Chambers
+        // The matches: Totem Torrent, Hallowed Vaults, The Call of Jhebbal Sag, Lost Temple, Blood Ravine.
+        p5002: 1, p5005: 1, p5006: 1, p5012: 1, p5201: 1
+    };
     public var recs:Array;
     public var byId:Object;
     public var tgt:Number;        // your target's instance id, 0 none
@@ -36,7 +48,7 @@ class KazBarsRelations {
     private var view:Object;      // KazBarsOverhead: wake(), release(rec)
     private var w:KazBarsWorld;
     private var rel:Object;       // id -> 1 friendly, 2 hostile: the evidence on an NPC
-    private var own:Object;       // player id -> your last action on them: 1 a heal, 2 damage
+    private var foes:Object;      // player id -> true: an enemy on this PvP map
     private var pets:Object;      // id -> true: a player's summon
     private var mates:Object;     // id -> true while in your group
     private var tp:Object;        // id -> the Effects tapped for evidence (every record, and you)
@@ -51,7 +63,7 @@ class KazBarsRelations {
         recs = [];
         byId = {};
         rel = {};
-        own = {};
+        foes = {};
         pets = {};
         mates = {};
         tp = {};
@@ -91,7 +103,7 @@ class KazBarsRelations {
         while (i--) drop(recs[i]);   // each drop lets its tap go
         byId = {};
         rel = {};
-        own = {};
+        foes = {};
         pets = {};
         mates = {};
         tgt = 0;
@@ -142,7 +154,7 @@ class KazBarsRelations {
     // 1 friendly, 2 hostile, 0 unknown. You, your group and players' summons beat evidence.
     public function eff(n:Number):Number {
         if (n == w.myId || mates[n] || pets[n]) return 1;
-        if (n >= PLAYER) return (own[n] == 2) ? 2 : 1;
+        if (n >= PLAYER) return foes[n] ? 2 : 1;
         return (rel[n] > 0) ? rel[n] : 0;
     }
 
@@ -151,13 +163,15 @@ class KazBarsRelations {
         return n >= PLAYER || pets[n] == true;
     }
 
-    // Reads whether NPC n is a player's summon: its monster type (stat 455: 254 or 255 a class's, 486 a social pet) and
-    // bit 21 of its NPC flags (stat 179) together; a few critters and arena objects have the bit alone.
+    // Reads whether NPC n is a player's summon: its nameplate set (stat 205) is 16, or its monster type (stat 455: 254
+    // or 255 a class's, 486 a social pet) and bit 21 of its NPC flags (stat 179) are on together; a few critters and
+    // arena objects have the bit alone. A Dark Templar's Dread Shadow has the 16 and neither of the others.
     private function see(n:Number, c:Object):Void {
         if (!(n > 0) || kin(n) || c == null) return;
         try {
             var t:Number = Number(c.GetStat(455, 2));
-            if ((t == 254 || t == 255 || t == 486) && (Number(c.GetStat(179, 2)) & 2097152) != 0) pets[n] = true;
+            if (Number(c.GetStat(205, 2)) == 16 || ((t == 254 || t == 255 || t == 486)
+                    && (Number(c.GetStat(179, 2)) & 2097152) != 0)) pets[n] = true;
         } catch (e) {}
     }
 
@@ -185,7 +199,7 @@ class KazBarsRelations {
             n = Number(team[i].m_CharacterId.m_Instance);
             if (n > 0 && n != w.myId) {
                 mates[n] = true;
-                delete own[n];
+                delete foes[n];
                 acquire(n);
             }
         }
@@ -218,7 +232,7 @@ class KazBarsRelations {
         if (cl || !live) return;
         var v:Number = (ft >= 2 && ft <= 9) ? 2 : ((ft == 0 || ft == 1) ? 1 : 0);
         if (v == 0) return;
-        if (n >= PLAYER && !mates[n]) own[n] = v;
+        if (n >= PLAYER && !mates[n]) foes[n] = (v == 2 && PVP["p" + w.zone] == 1);
         mark(n, v);
     }
 

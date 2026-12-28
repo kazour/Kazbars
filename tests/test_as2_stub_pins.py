@@ -233,20 +233,26 @@ def test_no_effect_marks_a_player_or_a_players_summon():
     assert eff.index("mates[n] || pets[n]) return 1;") < eff.index("rel[n]")
     assert "n >= PLAYER || pets[n] == true" in _fn_body(src, "kin")
     see = _fn_body(src, "see")
-    assert "(t == 254 || t == 255 || t == 486) && " in see
+    assert re.search(r"\(t == 254 \|\| t == 255 \|\| t == 486\)\s+&& ", see)
     assert f"& {0x200000}) != 0" in see
+    assert "Number(c.GetStat(205, 2)) == 16 || " in see     # a Dark Templar's Dread Shadow has this one alone
     buff = _fn_body(src, "onBuff")
     assert buff.index("see(c, ") < buff.index("eff(e.id)")
-    assert "!kin(c)" in buff and "own[" not in buff
+    assert "!kin(c)" in buff and "foes[" not in buff
     assert "see(n, ch);" in _fn_body(src, "acquire")
     assert "see(r.id, r.ch);" in _fn_body(src, "poll")
-    for reset in ("own = {};", "pets = {};"):
+    for reset in ("foes = {};", "pets = {};"):
         assert reset in _fn_body(src, "stop"), reset
 
 
-def test_your_damage_marks_a_player_but_no_summon():
-    """A Necromancer drains their own pets and players' spirits hit each other: neither is a fight."""
+def test_only_a_pvp_map_makes_a_player_hostile():
+    """A Necromancer drains their own pets and players' spirits hit each other: neither is a fight. A charmed player
+    hits the raid and is hit by it: your damage on a player counts only on a PvP map."""
     src = _stub("KazBarsRelations")
     eff = _fn_body(src, "eff")
-    assert eff.index("pets[n]) return 1;") < eff.index("if (n >= PLAYER) return (own[n] == 2) ? 2 : 1;")
-    assert "if (n >= PLAYER && !mates[n]) own[n] = v;" in _fn_body(src, "onDmg")
+    assert eff.index("pets[n]) return 1;") < eff.index("if (n >= PLAYER) return foes[n] ? 2 : 1;")
+    assert 'if (n >= PLAYER && !mates[n]) foes[n] = (v == 2 && PVP["p" + w.zone] == 1);' in _fn_body(src, "onDmg")
+    pvp = set(re.findall(r"\bp(\d+): 1", src))
+    assert pvp == {"11040", "12070", "13050", "1043", "1044", "5101", "5102", "2014", "5301", "5302", "5303",
+                   "5002", "5005", "5006", "5012", "5201"}
+    assert src.count("foes[n] =") == 1
