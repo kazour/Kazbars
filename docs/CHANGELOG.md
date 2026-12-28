@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **Overhead grids follow heads more smoothly.** Their icons now move every frame your game draws instead of 60 times a second, so above 60 fps they no longer judder behind a turning camera or a running character. Only the movement changed: what a grid shows and its timers update as before. It takes a little more work while icons are on screen. Needs a Build & Install to take effect.
+- **Icons over players' summons show as soon as the summon is out.** An icon over a pet, idol or Dread Shadow used to wait until KazBars first saw it act, often its first hit. KazBars now looks for new creatures several times a second while you have a Friendly overhead grid. In a crowd, a character with an icon up also keeps its place longest. Needs a Build & Install to take effect.
 
 ### Fixed
 

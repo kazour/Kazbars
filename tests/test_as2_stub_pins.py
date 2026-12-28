@@ -256,3 +256,25 @@ def test_only_a_pvp_map_makes_a_player_hostile():
     assert pvp == {"11040", "12070", "13050", "1043", "1044", "5101", "5102", "2014", "5301", "5302", "5303",
                    "5002", "5005", "5006", "5012", "5201"}
     assert src.count("foes[n] =") == 1
+
+
+def test_a_spawn_is_found_and_held_only_for_an_effect_a_friendly_grid_shows():
+    """The engine announces no creature: a Dread Shadow's icon once waited for its first hit. Spawns are found by id,
+    at most about a millisecond a frame, and only a summon with something to show takes a place in the roster."""
+    src = _stub("KazBarsSpawns")
+    run = _fn_body(src, "run")
+    assert "} while (n <= e && getTimer() - t0 < 1);" in run
+    assert "new com.Utils.ID32" not in run and "Character" not in run   # one reused id, no Character per id
+    assert "if (ok) w.clock.go(kS);" in _fn_body(src, "seen")           # nothing searched before the check passes
+    rel = _stub("KazBarsRelations")
+    settled = _fn_body(rel, "settled")
+    assert settled.index("see(b.n, c);") < settled.index("pets[b.n] == true && view.wears(c) && acquire(b.n) != null")
+    assert "born.length = 0;" in _fn_body(rel, "stop") and "sp.stop();" in _fn_body(rel, "stop")
+    assert "fr = KazBarsGridPick.union(KazBarsGridPick.sel(cfgs, \"friendly\"" in _fn_body(
+        _stub("KazBarsOverhead"), "onClass")
+
+
+def test_a_full_roster_lets_go_of_a_character_with_an_icon_up_last():
+    rank = _fn_body(_stub("KazBarsRelations"), "rank")
+    assert rank.index("return 0;") < rank.index("return 1;") < rank.index("return 3;") < rank.index("return 2;")
+    assert "r.vs[i].shown && r.vs[i].n > 0" in rank
