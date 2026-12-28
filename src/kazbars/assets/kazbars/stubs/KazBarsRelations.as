@@ -7,12 +7,19 @@
 // one around you. At most MAX are held; a full roster evicts the dead first, then the unknown, then the farthest from
 // you (out of view counts as farthest), never you, your target or a group member. One nothing named for 30 s is
 // dropped unless alive, near (100 m) and of a known relation: a corpse never keeps its place.
-// The evidence: you and a group member are friendly; a player is friendly unless proven hostile (an
-// id at or above PLAYER is a player's, Funcom's ID32.IsPlayer); an NPC is unknown until evidence. Your damage on a
-// character makes it hostile, your heal friendly. An effect on a held character whose relation is known puts its
-// caster on the other side when hostile, the same side when beneficial; with the caster's relation known and the
-// subject's not, the subject is marked the same way; a self-cast effect says nothing. Hostile is never overturned;
-// all of it resets on a fresh SlotAlive (a new zone or character, not a resurrection). With no overhead grid built
+// The evidence: you, a group member and a player's summon (a pet, idol, banner or spirit, known by the game's own
+// marks on it, see()) are friendly. A player (an id at or above PLAYER, Funcom's ID32.IsPlayer) is friendly too, except
+// on a PvP map (PVP): there your damage makes them hostile and your heal friendly again. Anywhere else your damage on a
+// player proves nothing: a raid's charms turn you on your raid and your raid on you. So an enemy in a duel off those
+// maps reads friendly. Damage says nothing of a summon: a Necromancer
+// drains their own pets, players' spirits hit each other, and the game leaves the owner blank, so an enemy player's
+// summon reads friendly too. No effect marks a player or a summon: a friend's debuff on a friend reads as hostile, and
+// one wrong mark spread through the raid's buffs. Any other NPC is unknown until evidence: your damage makes it
+// hostile, your heal friendly, and an effect on a held character whose relation is known puts its caster on the other
+// side when hostile, the same side when beneficial; with the caster's relation known and the subject's not, the subject
+// is marked the same way; a self-cast effect says nothing. An NPC's hostile is never overturned. A summon without the
+// marks is such an NPC; found out later, what was held against it no longer counts.
+// All of it resets on a fresh SlotAlive (a new zone or character, not a resurrection). With no overhead grid built
 // for your class it stays idle: no records, no evidence, no team or damage feed, no clock (need()). A record: id, ch,
 // seen, vis (a name: in view), dead, d (m from you), cd (camera m, the view's), pt (its point, the view's, reused),
 // plus the view's own fields. Each instance holds and taps under its own owner key (the overhead grids' and the
@@ -22,6 +29,16 @@
 class KazBarsRelations {
     public static var PLAYER:Number = 16777216;   // 1 << 24: the first player instance id (ID32.IsPlayer)
     public static var MAX:Number = 32;
+    // The PvP maps, by playfield id: the game's own PvP tables (RDB 1000509 and 1000512), and 1044, the other half of
+    // the Pit Master's Arena. No raid is among them.
+    private static var PVP:Object = {
+        p11040: 1, p12070: 1, p13050: 1,                    // Border Kingdoms: Cimmerian End, Aquilonian End, Border to Kush
+        p1043: 1, p1044: 1,                                 // Field of the Dead: the Pit Master's Arena
+        p5101: 1, p5102: 1,                                 // Khemi's Sparring Arena; Kheshatta's, Coils of the Serpent
+        p2014: 1, p5301: 1, p5302: 1, p5303: 1,             // the Lion's Maw, Feast Hall, Council Forum, Ritual Chambers
+        // The matches: Totem Torrent, Hallowed Vaults, The Call of Jhebbal Sag, Lost Temple, Blood Ravine.
+        p5002: 1, p5005: 1, p5006: 1, p5012: 1, p5201: 1
+    };
     public var recs:Array;
     public var byId:Object;
     public var tgt:Number;        // your target's instance id, 0 none
@@ -30,7 +47,9 @@ class KazBarsRelations {
     private var normN:Number;     // fraction-looking points seen while undecided
     private var view:Object;      // KazBarsOverhead: wake(), release(rec)
     private var w:KazBarsWorld;
-    private var rel:Object;       // id -> 1 friendly, 2 hostile
+    private var rel:Object;       // id -> 1 friendly, 2 hostile: the evidence on an NPC
+    private var foes:Object;      // player id -> true: an enemy on this PvP map
+    private var pets:Object;      // id -> true: a player's summon
     private var mates:Object;     // id -> true while in your group
     private var tp:Object;        // id -> the Effects tapped for evidence (every record, and you)
     private var live:Boolean;
@@ -44,6 +63,8 @@ class KazBarsRelations {
         recs = [];
         byId = {};
         rel = {};
+        foes = {};
+        pets = {};
         mates = {};
         tp = {};
         tgt = 0;
@@ -82,6 +103,8 @@ class KazBarsRelations {
         while (i--) drop(recs[i]);   // each drop lets its tap go
         byId = {};
         rel = {};
+        foes = {};
+        pets = {};
         mates = {};
         tgt = 0;
         tch = null;
@@ -128,11 +151,28 @@ class KazBarsRelations {
         return w.d.PF.side * H / 1440 / ((cd > 2) ? cd : 2);
     }
 
-    // 1 friendly, 2 hostile, 0 unknown. You and your group beat evidence; evidence beats the player default.
+    // 1 friendly, 2 hostile, 0 unknown. You, your group and players' summons beat evidence.
     public function eff(n:Number):Number {
-        if (n == w.myId || mates[n]) return 1;
-        if (rel[n] > 0) return rel[n];
-        return (n >= PLAYER) ? 1 : 0;
+        if (n == w.myId || mates[n] || pets[n]) return 1;
+        if (n >= PLAYER) return foes[n] ? 2 : 1;
+        return (rel[n] > 0) ? rel[n] : 0;
+    }
+
+    // A player or a player's summon.
+    private function kin(n:Number):Boolean {
+        return n >= PLAYER || pets[n] == true;
+    }
+
+    // Reads whether NPC n is a player's summon: its nameplate set (stat 205) is 16, or its monster type (stat 455: 254
+    // or 255 a class's, 486 a social pet) and bit 21 of its NPC flags (stat 179) are on together; a few critters and
+    // arena objects have the bit alone. A Dark Templar's Dread Shadow has the 16 and neither of the others.
+    private function see(n:Number, c:Object):Void {
+        if (!(n > 0) || kin(n) || c == null) return;
+        try {
+            var t:Number = Number(c.GetStat(455, 2));
+            if (Number(c.GetStat(205, 2)) == 16 || ((t == 254 || t == 255 || t == 486)
+                    && (Number(c.GetStat(179, 2)) & 2097152) != 0)) pets[n] = true;
+        } catch (e) {}
     }
 
     // =========================================================================
@@ -159,7 +199,7 @@ class KazBarsRelations {
             n = Number(team[i].m_CharacterId.m_Instance);
             if (n > 0 && n != w.myId) {
                 mates[n] = true;
-                rel[n] = 1;
+                delete foes[n];
                 acquire(n);
             }
         }
@@ -173,24 +213,27 @@ class KazBarsRelations {
         tp[n] = e;
     }
 
-    // An effect applied to a held character: the side its caster is on, from the subject's relation, or the side
-    // the subject is on, from the caster's. Hostile crosses sides, beneficial keeps them. A self-cast one says
-    // nothing beyond naming the caster.
+    // An effect applied to a held character: the side its NPC caster is on, from the subject's relation, or the side
+    // the subject is on, from the caster's. Hostile crosses sides, beneficial keeps them. A player or summon caster
+    // takes no mark from it, and a self-cast one says nothing; either still names the caster.
     public function onBuff(e:KazBarsEffects, b:Object):Void {
         if (!live) return;
         var c:Number = Number(b.m_CasterId);
+        if (c > 0 && byId[c] == null) see(c, w.get(c, null));   // before its first effect is judged
         var h:Boolean = (b.m_Hostile == true);
         var s:Number = (c == e.id) ? 0 : eff(e.id);
         var k:Number = (c == e.id) ? 0 : eff(c);
-        mark(c, (s > 0) ? (h ? 3 - s : s) : 0);
+        mark(c, (s > 0 && !kin(c)) ? (h ? 3 - s : s) : 0);
         if (s == 0 && k > 0) mark(e.id, h ? 3 - k : k);
     }
 
     // A number over anyone but you is your damage (2-8 a hit, 9 a dodge of your attack) or your heal (0-1).
     public function onDmg(n:Number, txt:Object, pts:Number, cl:Boolean, ft:Number):Void {
         if (cl || !live) return;
-        if (ft >= 2 && ft <= 9) mark(n, 2);
-        else if (ft == 0 || ft == 1) mark(n, 1);
+        var v:Number = (ft >= 2 && ft <= 9) ? 2 : ((ft == 0 || ft == 1) ? 1 : 0);
+        if (v == 0) return;
+        if (n >= PLAYER && !mates[n]) foes[n] = (v == 2 && PVP["p" + w.zone] == 1);
+        mark(n, v);
     }
 
     // v 1 friendly, 2 hostile, 0 named only (acquired, no evidence).
@@ -217,6 +260,7 @@ class KazBarsRelations {
         r = {id: n, ch: ch, seen: now, vis: true, dead: false, d: 0, cd: 0, pt: {x: 0, y: 0, d: 0}, vs: [], rk: 0, n: 0, mx: 0};
         byId[n] = r;
         recs.push(r);
+        see(n, ch);
         tap(n);
         w.follow(n, onHeld, this);   // after the record exists: it hands onHeld the current target at once
         view.wake();
@@ -291,6 +335,7 @@ class KazBarsRelations {
             try {
                 r.vis = Boolean(r.ch.GetName());
                 if (r.vis) {
+                    see(r.id, r.ch);
                     r.dead = !(r.ch.GetStat(27, 2) > 0);
                     p = r.ch.GetPosition();
                     x = p.x - mp.x;

@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Raid members and their pets no longer turn hostile on overhead grids.** In a raid, players outside your group and players' summons could be marked hostile by a buff or debuff and then pass that mark to others, so your hostile grids appeared over them until you zoned. Buffs and debuffs no longer mark any player, and neither does hitting a charmed raid member or being charmed yourself: outside the PvP maps every player counts as friendly. A pet, idol, banner or spirit the game marks as a player's always counts as friendly, even when its owner drains it. On the PvP maps — the three Border Kingdoms, the arenas of Khemi, Kheshatta and Field of the Dead, and the PvP matches — an enemy player gets hostile grids once you've damaged them, until you heal them; their pets don't get them, because the game doesn't say whose they are. In a duel anywhere else, your opponent now counts as friendly. Needs a Build & Install to take effect.
 - **Buffs no longer come back after logging out to character select.** A buff that was running when you logged out could reappear on your grids, and in the Console, with a full timer after you logged the same character back in, though you no longer had it. `/reloadui` cleared it. Needs a Build & Install to take effect.
 
 ## [3.2.1] — 2026-11-10
