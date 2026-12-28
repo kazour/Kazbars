@@ -4,9 +4,12 @@
 //
 // A character is known once something names it: you, your target, your group, a character your damage or heals land
 // on, the caster of an effect on any held character, or the target of a character already held. The engine lists no
-// one around you. At most MAX are held; a full roster evicts the dead first, then the unknown, then the farthest from
-// you (out of view counts as farthest), never you, your target or a group member. One nothing named for 30 s is
-// dropped unless alive, near (100 m) and of a known relation: a corpse never keeps its place.
+// one around you, so for a view with wears(Character) (the overhead grids) KazBarsSpawns finds what spawns, and a
+// player's summon wearing an effect the view shows is held from then on instead of from its first hit; the other
+// spawns take no place. At most MAX are held; a full roster evicts the dead first, then the unknown, then those with
+// nothing on screen, and among equals the farthest from you (out of view counts as farthest), never you, your target
+// or a group member. One nothing named for 30 s is dropped unless alive, near (100 m) and of a known relation: a
+// corpse never keeps its place.
 // The evidence: you, a group member and a player's summon (a pet, idol, banner or spirit, known by the game's own
 // marks on it, see()) are friendly. A player (an id at or above PLAYER, Funcom's ID32.IsPlayer) is friendly too, except
 // on a PvP map (PVP): there your damage makes them hostile and your heal friendly again. Anywhere else your damage on a
@@ -29,6 +32,7 @@
 class KazBarsRelations {
     public static var PLAYER:Number = 16777216;   // 1 << 24: the first player instance id (ID32.IsPlayer)
     public static var MAX:Number = 32;
+    public static var FRESH:Number = 10000;       // ms a spawn is looked at for an effect the view shows
     // The PvP maps, by playfield id: the game's own PvP tables (RDB 1000509 and 1000512), and 1044, the other half of
     // the Pit Master's Arena. No raid is among them.
     private static var PVP:Object = {
@@ -52,6 +56,8 @@ class KazBarsRelations {
     private var pets:Object;      // id -> true: a player's summon
     private var mates:Object;     // id -> true while in your group
     private var tp:Object;        // id -> the Effects tapped for evidence (every record, and you)
+    private var sp:KazBarsSpawns; // null for a view that shows no effects
+    private var born:Array;       // the spawns looked at: {n id, t when found}
     private var live:Boolean;
     private var kP:Object;
     private var key:String;       // this instance's World hold and Effects tap owner
@@ -67,6 +73,8 @@ class KazBarsRelations {
         pets = {};
         mates = {};
         tp = {};
+        born = [];
+        sp = (view.wears != null) ? new KazBarsSpawns(w, this) : null;
         tgt = 0;
         live = false;
         kP = w.clock.add(poll, this, 250, true, 125);
@@ -83,6 +91,7 @@ class KazBarsRelations {
         live = true;
         norm = -1;
         normN = 0;
+        if (sp != null) sp.start();
         acquire(id);
         w.tm.onDamage(onDmg, this);
         w.tm.onTeam(readTeam, this);
@@ -98,6 +107,8 @@ class KazBarsRelations {
 
     public function stop():Void {
         live = false;
+        if (sp != null) sp.stop();
+        born.length = 0;
         w.tm.off(this);
         var i:Number = recs.length;
         while (i--) drop(recs[i]);   // each drop lets its tap go
@@ -243,11 +254,27 @@ class KazBarsRelations {
         acquire(n);
     }
 
+    // A creature that just spawned (KazBarsSpawns).
+    public function onSpawn(n:Number):Void {
+        var b:Object = {n: n, t: getTimer()};
+        if (!settled(b, b.t)) born.push(b);
+    }
+
+    // Whether spawn b needs no more looking at: held (by now, or from here on as a summon with something to show), or
+    // out for FRESH ms.
+    private function settled(b:Object, now:Number):Boolean {
+        if (byId[b.n] != null || now - b.t > FRESH) return true;
+        var c:Object = w.get(b.n, null);
+        see(b.n, c);
+        return pets[b.n] == true && view.wears(c) && acquire(b.n) != null;
+    }
+
     // =========================================================================
     // Records
     // =========================================================================
 
     private function acquire(n:Number):Object {
+        if (sp != null && view.fr != null) sp.seen(n);
         var now:Number = getTimer();
         var r:Object = byId[n];
         if (r != null) {
@@ -275,7 +302,8 @@ class KazBarsRelations {
         if (n > 0 && n != w.myId) acquire(n);
     }
 
-    // Dead first, then unknown, then the farthest; never you, your target or a group member.
+    // Dead first, then unknown, then with nothing on screen, then the farthest; never you, your target or a group
+    // member.
     private function evict():Boolean {
         var b:Object = null;
         var r:Object;
@@ -291,9 +319,15 @@ class KazBarsRelations {
         return true;
     }
 
-    // Who goes first from a full roster: 0 dead, 1 unknown, 2 known.
+    // Who goes first from a full roster: 0 dead, 1 unknown, 2 known, 3 known with something on screen.
     private function rank(r:Object):Number {
-        return r.dead ? 0 : ((eff(r.id) == 0) ? 1 : 2);
+        if (r.dead) return 0;
+        if (eff(r.id) == 0) return 1;
+        var i:Number = r.vs.length;
+        while (i--) {
+            if (r.vs[i] != null && r.vs[i].shown && r.vs[i].n > 0) return 3;
+        }
+        return 2;
     }
 
     // Metres from you; out of view counts as the farthest.
@@ -318,12 +352,17 @@ class KazBarsRelations {
         }
     }
 
-    // Four times a second while any is held: in view (a name), dead (stat 27 at 0), metres from you, then the 30 s TTL.
+    // Four times a second while any is held: the spawns looked at; then of each record in view (a name), dead (stat 27
+    // at 0), metres from you, and the 30 s TTL.
     public function poll():Void {
         var now:Number = getTimer();
         var mp:Object = null;
         try { mp = w.ch.GetPosition(); } catch (e) {}
-        var i:Number = recs.length;
+        var i:Number = born.length;
+        while (i--) {
+            if (settled(born[i], now)) born.splice(i, 1);
+        }
+        i = recs.length;
         var r:Object;
         var p:Object;
         var x:Number;

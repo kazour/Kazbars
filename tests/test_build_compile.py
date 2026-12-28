@@ -142,7 +142,7 @@ def test_every_module_class_is_in_the_full_build(builds):
     for cls in ("KazBars", "KazBarsData", "KazBarsData1", "KazBarsGrids", "KazBarsGridView",
                 "KazBarsWorld", "KazBarsClock", "KazBarsCastTimer", "KazBarsStopwatch",
                 "KazBarsInspect", "KazBarsInspectRows", "KazBarsInspectData", "KazBarsPreviewPanel",
-                "KazBarsOverhead", "KazBarsRelations", "KazBarsConsole", "KazBarsConBuffs",
+                "KazBarsOverhead", "KazBarsRelations", "KazBarsSpawns", "KazBarsConsole", "KazBarsConBuffs",
                 "KazBarsConCasts", "KazBarsConList", "KazBarsOnslaught", "KazBarsOnsScan"):
         assert cls in sizes, cls
 

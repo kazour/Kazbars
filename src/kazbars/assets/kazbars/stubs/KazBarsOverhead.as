@@ -39,6 +39,7 @@ class KazBarsOverhead implements KazBarsModule {
     private var out:Array;
     public var cfgs:Array;
     private var ids:Object;       // every built overhead grid's whitelist, for the Effects filter
+    public var fr:Object;         // the friendly ones' alone, null with none: what a summon is held for (wears)
     private var all:Array;        // every class's overhead cfgs: the archive covers them all
     private var cls:Number;
     private var clip:MovieClip;
@@ -89,6 +90,7 @@ class KazBarsOverhead implements KazBarsModule {
         }
         cfgs = KazBarsGridPick.sel(d.CFG.grids, "friendly", "hostile", c);
         ids = KazBarsGridPick.union(cfgs, d.WL);
+        fr = KazBarsGridPick.union(KazBarsGridPick.sel(cfgs, "friendly", "", c), d.WL);
         for (i = 0; i < cfgs.length; i++) {
             g = cfgs[i];
             g.one = true;
@@ -105,6 +107,19 @@ class KazBarsOverhead implements KazBarsModule {
     }
 
     public function wake():Void { clk.go(kF); }
+
+    // Whether Character c has an effect on that a friendly grid shows (Relations, of a summon that just spawned).
+    public function wears(c:Object):Boolean {
+        if (fr == null) return false;
+        try {
+            var bl:Object = c.m_BuffList;
+            var k:String;
+            for (k in bl) {
+                if (fr[Number(bl[k].m_BuffId)]) return true;
+            }
+        } catch (e) {}
+        return false;
+    }
 
     // =========================================================================
     // Frame
